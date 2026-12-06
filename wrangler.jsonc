@@ -1,0 +1,7 @@
+{
+  "name": "etman",
+  "main": "src/worker/index.ts",
+  "compatibility_date": "2025-01-01",
+  "assets": { "directory": "./dist", "binding": "ASSETS", "not_found_handling": "single-page-application", "run_worker_first": ["/api/*"] },
+  "d1_databases": [{ "binding": "DB", "database_name": "etman-db", "database_id": "PUT-YOUR-D1-ID-HERE" }]
+}

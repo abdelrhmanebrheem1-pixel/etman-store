@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react'
+import { api } from './lib'
+
+async function shrink(file: File, w: number, q: number): Promise<Blob> {
+  const b = await createImageBitmap(file), k = Math.min(1, w / b.width), c = document.createElement('canvas')
+  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d')!.drawImage(b, 0, 0, c.width, c.height)
+  return new Promise(r => c.toBlob(x => r(x!), 'image/webp', q))
+}
+export async function uploadImage(file: File): Promise<number> {
+  const full = await shrink(file, 1400, 0.8)
+  if (full.size > 1.5 * 1024 * 1024) throw new Error('الصورة بعد الضغط أكبر من 1.5MB')
+  const fd = new FormData(); fd.append('file', full, 'a.webp'); fd.append('thumb', await shrink(file, 400, 0.7), 't.webp')
+  return (await api('/admin/images', { method: 'POST', body: fd })).id
+}
+const empty = { name_ar: '', name_en: '', desc_ar: '', desc_en: '', sizes: '', materials: '', price: '', category_id: '', type: 'clock', featured: false, available: true, images: [] }
+
+export default function Admin() {
+  const [auth, setAuth] = useState(!!localStorage.getItem('tk')), [tab, setTab] = useState('dash')
+  if (!auth) return <Login done={() => setAuth(true)} />
+  const tabs = [['dash', 'الرئيسية'], ['products', 'المنتجات'], ['cats', 'التصنيفات'], ['msgs', 'الرسائل والجملة'], ['settings', 'الإعدادات'], ['pw', 'كلمة السر']]
+  return <div dir="rtl" className="min-h-screen bg-ink text-cream font-sans md:flex">
+    <aside className="md:w-56 bg-ink2 border-l border-gold/30 p-4"><img src="/logo.svg" className="h-16 mx-auto mb-4" alt="" />
+      <nav className="flex md:flex-col gap-2 overflow-x-auto">{tabs.map(x => <button key={x[0]} onClick={() => setTab(x[0])} className={`px-3 py-2 rounded text-start whitespace-nowrap ${tab === x[0] ? 'btn' : 'hover:text-gold3'}`}>{x[1]}</button>)}
+        <button className="px-3 py-2 text-red-400 text-start" onClick={() => { localStorage.removeItem('tk'); setAuth(false) }}>خروج</button></nav></aside>
+    <main className="flex-1 p-4 md:p-8 overflow-x-auto">{tab === 'dash' && <Dash />}{tab === 'products' && <Prods />}{tab === 'cats' && <Cats />}{tab === 'msgs' && <Msgs />}{tab === 'settings' && <Sets />}{tab === 'pw' && <Pw />}</main></div>
+}
+function Login({ done }: any) {
+  const [u, setU] = useState('admin'), [p, setP] = useState(''), [e, setE] = useState('')
+  const go = async (ev: any) => { ev.preventDefault(); try { localStorage.setItem('tk', (await api('/login', { method: 'POST', body: { user: u, password: p } })).token); done() } catch (x: any) { setE(x.message) } }
+  return <div dir="rtl" className="min-h-screen bg-ink grid place-items-center p-4"><form onSubmit={go} className="bg-ink2 border border-gold/40 rounded-xl p-8 w-full max-w-sm grid gap-3 text-cream"><img src="/logo.svg" className="h-20 mx-auto" alt="" />
+    <input className="inp" value={u} onChange={x => setU(x.target.value)} placeholder="المستخدم" /><input className="inp" type="password" value={p} onChange={x => setP(x.target.value)} placeholder="كلمة السر" /><button className="btn">دخول</button>{e && <p className="text-red-400 text-sm">{e}</p>}</form></div>
+}
+function Dash() {
+  const [s, setS] = useState<any>({}); useEffect(() => { api('/admin/stats').then(setS) }, [])
+  return <div className="grid sm:grid-cols-3 gap-4">{[['المنتجات', s.products], ['الرسائل', s.messages], ['طلبات جملة جديدة', s.wholesale]].map(x => <div key={x[0]} className="bg-ink2 border border-gold/30 rounded-xl p-6"><p className="text-4xl font-bold shine">{x[1] ?? '…'}</p><p className="text-cream/70">{x[0]}</p></div>)}</div>
+}
+function Prods() {
+  const [list, setList] = useState<any[]>([]), [cats, setCats] = useState<any[]>([]), [f, setF] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
+  const load = () => { api('/products').then(setList); api('/categories').then(setCats) }; useEffect(load, [])
+  const up = async (files: FileList | null) => { if (!files) return; setBusy(true); setErr(''); try { const ids = []; for (const x of Array.from(files)) ids.push(await uploadImage(x)); setF((o: any) => ({ ...o, images: [...o.images, ...ids] })) } catch (x: any) { setErr(x.message) } setBusy(false) }
+  const save = async () => { try { await api('/admin/products' + (f.id ? '/' + f.id : ''), { method: f.id ? 'PUT' : 'POST', body: f }); setF(null); load() } catch (x: any) { setErr(x.message) } }
+  const mv = (k: number) => setF((o: any) => { const a = [...o.images]; if (k > 0) [a[k - 1], a[k]] = [a[k], a[k - 1]]; return { ...o, images: a } })
+  const fld = (k: string, l: string, ar = false) => <label className="grid gap-1 text-sm">{l}<input className="inp" dir={ar ? 'rtl' : 'auto'} value={f[k] ?? ''} onChange={e => setF({ ...f, [k]: e.target.value })} /></label>
+  if (f) return <div className="grid gap-3 max-w-2xl">
+    {fld('name_ar', 'الاسم عربي', true)}{fld('name_en', 'الاسم إنجليزي')}{fld('desc_ar', 'الوصف عربي', true)}{fld('desc_en', 'الوصف إنجليزي')}{fld('sizes', 'المقاسات')}{fld('materials', 'الخامات')}{fld('price', 'السعر (اختياري)')}
+    <select className="inp" value={f.type} onChange={e => setF({ ...f, type: e.target.value })}><option value="clock">ساعة حائط</option><option value="painting">تابلوه</option></select>
+    <select className="inp" value={f.category_id || ''} onChange={e => setF({ ...f, category_id: +e.target.value })}><option value="">بدون تصنيف</option>{cats.filter(c => c.type === f.type).map(c => <option key={c.id} value={c.id}>{c.name_ar}</option>)}</select>
+    <label><input type="checkbox" checked={f.featured} onChange={e => setF({ ...f, featured: e.target.checked })} /> مميز</label><label><input type="checkbox" checked={f.available} onChange={e => setF({ ...f, available: e.target.checked })} /> متاح</label>
+    <div className="flex gap-2 flex-wrap">{f.images.map((id: number, k: number) => <div key={id} className="relative w-24"><img src={`/api/images/${id}?t=1`} className="w-24 h-24 object-cover rounded" alt="" /><button className="text-xs text-gold3" onClick={() => mv(k)}>◀ ترتيب</button><button className="text-xs text-red-400 ms-2" onClick={() => setF({ ...f, images: f.images.filter((x: number) => x !== id) })}>حذف</button></div>)}</div>
+    <input type="file" accept="image/*" multiple onChange={e => up(e.target.files)} />{busy && <p>جاري الضغط والرفع…</p>}{err && <p className="text-red-400">{err}</p>}
+    <div className="flex gap-2"><button className="btn" onClick={save}>حفظ</button><button className="btn btn-o" onClick={() => setF(null)}>إلغاء</button></div></div>
+  return <div><button className="btn mb-4" onClick={() => setF({ ...empty })}>إضافة منتج</button>
+    <table className="w-full text-sm"><tbody>{list.map(p => <tr key={p.id} className="border-b border-gold/20"><td className="py-2">{p.name_ar}</td><td>{p.type === 'clock' ? 'ساعة' : 'تابلوه'}</td><td><button className="text-gold3 me-3" onClick={() => setF({ ...p, price: p.price || '' })}>تعديل</button><button className="text-red-400" onClick={async () => { if (confirm('حذف المنتج؟')) { await api('/admin/products/' + p.id, { method: 'DELETE' }); load() } }}>حذف</button></td></tr>)}</tbody></table>
+    {!list.length && <p>لا توجد منتجات. أضف أول منتج.</p>}</div>
+}
+function Cats() {
+  const [l, setL] = useState<any[]>([]), [n, setN] = useState<any>({ name_ar: '', name_en: '', type: 'clock' }), load = () => api('/categories').then(setL); useEffect(() => { load() }, [])
+  return <div className="max-w-xl"><div className="grid gap-2 mb-4"><input className="inp" placeholder="الاسم عربي" value={n.name_ar} onChange={e => setN({ ...n, name_ar: e.target.value })} /><input className="inp" placeholder="English name" value={n.name_en} onChange={e => setN({ ...n, name_en: e.target.value })} />
+    <select className="inp" value={n.type} onChange={e => setN({ ...n, type: e.target.value })}><option value="clock">ساعات</option><option value="painting">تابلوهات</option></select><button className="btn" onClick={async () => { await api('/admin/categories', { method: 'POST', body: n }); setN({ ...n, name_ar: '', name_en: '' }); load() }}>إضافة تصنيف</button></div>
+    {l.map(c => <div key={c.id} className="flex justify-between border-b border-gold/20 py-2"><span>{c.name_ar} / {c.name_en}</span><button className="text-red-400" onClick={async () => { await api('/admin/categories/' + c.id, { method: 'DELETE' }); load() }}>حذف</button></div>)}</div>
+}
+function Msgs() {
+  const [l, setL] = useState<any[]>([]), load = () => api('/admin/messages').then(setL); useEffect(() => { load() }, [])
+  return <div className="grid gap-3">{l.map(m => <div key={m.id} className="bg-ink2 border border-gold/30 rounded-xl p-4"><p className="text-gold3">{m.kind === 'wholesale' ? '[جملة] ' : ''}{m.name} · <span dir="ltr">{m.phone}</span> · {m.email}</p><p className="my-2 whitespace-pre-wrap">{m.message}</p>
+    <span className={m.status === 'new' ? 'text-green-400' : 'text-cream/50'}>{m.status === 'new' ? 'جديد' : 'تمت المعالجة'}</span>{m.status === 'new' && <button className="text-gold3 ms-4" onClick={async () => { await api('/admin/messages/' + m.id, { method: 'PUT' }); load() }}>تمت المعالجة</button>}<button className="text-red-400 ms-4" onClick={async () => { await api('/admin/messages/' + m.id, { method: 'DELETE' }); load() }}>حذف</button></div>)}{!l.length && <p>لا توجد رسائل بعد.</p>}</div>
+}
+function Sets() {
+  const [s, setS] = useState<any>({}), [ok, setOk] = useState(false); useEffect(() => { api('/settings').then(setS) }, [])
+  const keys: [string, string][] = [['whatsapp', 'رقم واتساب (بالكود الدولي بدون +)'], ['phone', 'رقم الهاتف'], ['address', 'العنوان'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['hero_ar', 'عنوان Hero عربي'], ['hero_en', 'Hero title EN'], ['about_ar', 'قصة المصنع عربي'], ['about_en', 'Factory story EN'], ['seo_title', 'عنوان SEO'], ['seo_desc', 'وصف SEO']]
+  return <div className="grid gap-3 max-w-2xl">{keys.map(([k, l]) => <label key={k} className="grid gap-1 text-sm">{l}<input className="inp" value={s[k] || ''} onChange={e => setS({ ...s, [k]: e.target.value })} /></label>)}
+    <button className="btn" onClick={async () => { await api('/admin/settings', { method: 'PUT', body: s }); setOk(true) }}>حفظ الإعدادات</button>{ok && <p className="text-green-400">تم الحفظ</p>}</div>
+}
+function Pw() {
+  const [p, setP] = useState(''), [m, setM] = useState('')
+  return <div className="grid gap-3 max-w-sm"><input className="inp" type="password" placeholder="كلمة السر الجديدة (8 أحرف+)" value={p} onChange={e => setP(e.target.value)} /><button className="btn" onClick={async () => { try { await api('/admin/password', { method: 'POST', body: { password: p } }); setM('تم تغيير كلمة السر'); setP('') } catch (x: any) { setM(x.message) } }}>تغيير كلمة السر</button><p>{m}</p></div>
+}
