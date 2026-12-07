@@ -40,7 +40,7 @@ export default function Admin() {
     <aside className="md:w-56 bg-ink2 border-l border-gold/30 p-4"><img src="/logo.svg" className="h-16 mx-auto mb-4" alt="" />
       <nav className="flex md:flex-col gap-2 overflow-x-auto">{tabs.map(x => <button key={x[0]} onClick={() => setTab(x[0])} className={`px-3 py-2 rounded text-start whitespace-nowrap ${tab === x[0] ? 'btn' : 'hover:text-gold3'}`}>{x[1]}</button>)}
         <button className="px-3 py-2 text-red-400 text-start" onClick={() => { localStorage.removeItem('tk'); setAuth(false) }}>خروج</button></nav></aside>
-    <main className="flex-1 p-4 md:p-8 overflow-x-auto">{tab === 'dash' && <Dash />}{tab === 'products' && <Prods />}{tab === 'cats' && <Cats />}{tab === 'msgs' && <Msgs />}{tab === 'settings' && <Sets />}{tab === 'pw' && <Pw />}</main></div>
+    <main className="flex-1 p-4 md:p-8 overflow-x-auto">{tab === 'dash' && <Dash onNavigate={setTab} />}{tab === 'products' && <Prods />}{tab === 'cats' && <Cats />}{tab === 'msgs' && <Msgs />}{tab === 'settings' && <Sets />}{tab === 'pw' && <Pw />}</main></div>
 }
 function Login({ done }: any) {
   const [u, setU] = useState('admin'), [p, setP] = useState(''), [e, setE] = useState('')
@@ -48,9 +48,71 @@ function Login({ done }: any) {
   return <div dir="rtl" className="min-h-screen bg-ink grid place-items-center p-4"><form onSubmit={go} className="bg-ink2 border border-gold/40 rounded-xl p-8 w-full max-w-sm grid gap-3 text-cream"><img src="/logo.svg" className="h-20 mx-auto" alt="" />
     <input className="inp" value={u} onChange={x => setU(x.target.value)} placeholder="المستخدم" /><input className="inp" type="password" value={p} onChange={x => setP(x.target.value)} placeholder="كلمة السر" /><button className="btn">دخول</button>{e && <p className="text-red-400 text-sm">{e}</p>}</form></div>
 }
-function Dash() {
-  const [s, setS] = useState<any>({}); useEffect(() => { api('/admin/stats').then(setS) }, [])
-  return <div className="grid sm:grid-cols-3 gap-4">{[['المنتجات', s.products], ['الرسائل', s.messages], ['طلبات جملة جديدة', s.wholesale]].map(x => <div key={x[0]} className="bg-ink2 border border-gold/30 rounded-xl p-6"><p className="text-4xl font-bold shine">{x[1] ?? '…'}</p><p className="text-cream/70">{x[0]}</p></div>)}</div>
+function Dash({ onNavigate }: { onNavigate: (tab: string) => void }) {
+  const [s, setS] = useState<any>({}), [products, setProducts] = useState<any[]>([]), [messages, setMessages] = useState<any[]>([]), [cats, setCats] = useState<any[]>([])
+  const [busy, setBusy] = useState(true), [err, setErr] = useState('')
+  const load = async () => {
+    setBusy(true); setErr('')
+    try {
+      const [stats, ps, ms, cs] = await Promise.all([api('/admin/stats'), api('/products'), api('/admin/messages'), api('/categories')])
+      setS(stats); setProducts(ps); setMessages(ms); setCats(cs)
+    } catch (e: any) { setErr(e.message || 'تعذر تحميل بيانات لوحة التحكم') }
+    finally { setBusy(false) }
+  }
+  useEffect(() => { load() }, [])
+  const newMessages = messages.filter(m => m.status === 'new')
+  const available = products.filter(p => p.available)
+  const featured = products.filter(p => p.featured)
+  const clocks = products.filter(p => p.type === 'clock')
+  const paintings = products.filter(p => p.type === 'painting')
+  const cards = [
+    ['إجمالي المنتجات', products.length, '🛍️', 'products'],
+    ['المنتجات المتاحة', available.length, '✓', 'products'],
+    ['ساعات الحائط', clocks.length, '◷', 'products'],
+    ['التابلوهات', paintings.length, '▧', 'products'],
+    ['رسائل تحتاج متابعة', newMessages.length, '✉', 'msgs'],
+    ['طلبات جملة جديدة', s.wholesale ?? 0, '▤', 'msgs']
+  ]
+  return <div className="grid gap-6">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div><p className="text-gold3 text-sm mb-1">نظرة عامة على المصنع</p><h1 className="text-2xl md:text-3xl font-bold">لوحة التحكم</h1><p className="text-cream/60 text-sm mt-1">تابع منتجاتك ورسائل العملاء من مكان واحد</p></div>
+      <button className="btn btn-o" onClick={load} disabled={busy}>{busy ? 'جاري التحديث…' : '↻ تحديث البيانات'}</button>
+    </div>
+    {err && <p className="text-red-400 bg-red-400/10 border border-red-400/30 rounded-lg p-3">{err}</p>}
+    <div className="grid grid-cols-2 xl:grid-cols-3 gap-3 md:gap-4">
+      {cards.map(([label, value, icon, target]) => <button key={String(label)} onClick={() => onNavigate(String(target))} className="text-right bg-ink2 border border-gold/25 hover:border-gold/70 rounded-2xl p-4 md:p-5 transition">
+        <div className="flex items-center justify-between gap-2"><span className="text-cream/65 text-xs md:text-sm">{label}</span><span className="text-gold3 text-xl">{icon}</span></div>
+        <p className="text-3xl md:text-4xl font-bold shine mt-3 tabular-nums">{busy ? '…' : value}</p>
+      </button>)}
+    </div>
+    <div className="grid lg:grid-cols-3 gap-4">
+      <section className="lg:col-span-2 bg-ink2 border border-gold/25 rounded-2xl p-4 md:p-5">
+        <div className="flex justify-between items-center gap-2 mb-4"><h2 className="font-bold text-lg">أحدث رسائل العملاء</h2><button className="text-gold3 text-sm" onClick={() => onNavigate('msgs')}>عرض كل الرسائل ←</button></div>
+        {messages.slice(0, 5).map(m => <div key={m.id} className="py-3 border-b border-gold/15 last:border-0">
+          <div className="flex flex-wrap justify-between gap-2"><p className="font-semibold">{m.name || 'عميل'}</p><span className={m.status === 'new' ? 'text-green-400 text-xs' : 'text-cream/45 text-xs'}>{m.status === 'new' ? '● جديدة' : 'تمت المعالجة'}</span></div>
+          <p className="text-sm text-cream/65 mt-1">{m.kind === 'wholesale' ? 'طلب تعامل بالجملة' : 'رسالة تواصل'} · <span dir="ltr">{m.phone || 'بدون رقم'}</span></p>
+          <p className="text-sm text-cream/80 mt-1 line-clamp-2">{m.message}</p>
+        </div>)}
+        {!busy && !messages.length && <p className="text-cream/55 py-6 text-center">لسه مفيش رسائل من العملاء</p>}
+      </section>
+      <section className="bg-ink2 border border-gold/25 rounded-2xl p-4 md:p-5">
+        <h2 className="font-bold text-lg mb-4">إجراءات سريعة</h2>
+        <div className="grid gap-3">
+          <button className="btn text-right" onClick={() => onNavigate('products')}>＋ إضافة منتج جديد</button>
+          <button className="btn btn-o text-right" onClick={() => onNavigate('cats')}>▦ إدارة التصنيفات</button>
+          <button className="btn btn-o text-right" onClick={() => onNavigate('settings')}>⚙ إعدادات المتجر</button>
+          <button className="btn btn-o text-right" onClick={() => onNavigate('msgs')}>✉ متابعة رسائل العملاء</button>
+        </div>
+        <div className="border-t border-gold/20 mt-5 pt-4">
+          <h3 className="font-semibold mb-3">حالة الكتالوج</h3>
+          <div className="flex justify-between text-sm mb-2"><span className="text-cream/65">منتجات مميزة</span><b>{featured.length}</b></div>
+          <div className="flex justify-between text-sm mb-2"><span className="text-cream/65">منتجات غير متاحة</span><b>{products.length - available.length}</b></div>
+          <div className="flex justify-between text-sm"><span className="text-cream/65">التصنيفات</span><b>{cats.length}</b></div>
+        </div>
+      </section>
+    </div>
+    <p className="text-center text-xs text-cream/40">بيانات لوحة التحكم مرتبطة مباشرة بقاعدة بيانات المتجر</p>
+  </div>
 }
 function Prods() {
   const [list, setList] = useState<any[]>([]), [cats, setCats] = useState<any[]>([]), [f, setF] = useState<any>(null), [err, setErr] = useState(''), [busy, setBusy] = useState(false)
