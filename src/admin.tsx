@@ -65,10 +65,29 @@ function Msgs() {
     <span className={m.status === 'new' ? 'text-green-400' : 'text-cream/50'}>{m.status === 'new' ? 'جديد' : 'تمت المعالجة'}</span>{m.status === 'new' && <button className="text-gold3 ms-4" onClick={async () => { await api('/admin/messages/' + m.id, { method: 'PUT' }); load() }}>تمت المعالجة</button>}<button className="text-red-400 ms-4" onClick={async () => { await api('/admin/messages/' + m.id, { method: 'DELETE' }); load() }}>حذف</button></div>)}{!l.length && <p>لا توجد رسائل بعد.</p>}</div>
 }
 function Sets() {
-  const [s, setS] = useState<any>({}), [ok, setOk] = useState(false); useEffect(() => { api('/settings').then(setS) }, [])
+  const [s, setS] = useState<any>({}), [ok, setOk] = useState(false), [busy, setBusy] = useState(false), [err, setErr] = useState('')
+  useEffect(() => { api('/settings').then(setS) }, [])
   const keys: [string, string][] = [['whatsapp', 'رقم واتساب (بالكود الدولي بدون +)'], ['phone', 'رقم الهاتف'], ['address', 'العنوان'], ['facebook', 'فيسبوك'], ['instagram', 'إنستجرام'], ['hero_ar', 'عنوان Hero عربي'], ['hero_en', 'Hero title EN'], ['about_ar', 'قصة المصنع عربي'], ['about_en', 'Factory story EN'], ['seo_title', 'عنوان SEO'], ['seo_desc', 'وصف SEO']]
-  return <div className="grid gap-3 max-w-2xl">{keys.map(([k, l]) => <label key={k} className="grid gap-1 text-sm">{l}<input className="inp" value={s[k] || ''} onChange={e => setS({ ...s, [k]: e.target.value })} /></label>)}
-    <button className="btn" onClick={async () => { await api('/admin/settings', { method: 'PUT', body: s }); setOk(true) }}>حفظ الإعدادات</button>{ok && <p className="text-green-400">تم الحفظ</p>}</div>
+  const uploadBanner = async (file?: File) => {
+    if (!file) return
+    setBusy(true); setErr(''); setOk(false)
+    try { const id = await uploadImage(file); setS((v: any) => ({ ...v, hero_image_id: String(id) })) }
+    catch (e: any) { setErr(e.message || 'تعذر رفع الصورة') }
+    setBusy(false)
+  }
+  return <div className="grid gap-3 max-w-2xl">
+    <div className="grid gap-2 rounded-xl border border-gold/30 p-4">
+      <h3 className="font-bold text-gold3">صورة كبيرة أسفل الساعة في الصفحة الرئيسية</h3>
+      <p className="text-sm text-cream/70">ارفع صورة البانر التي ستظهر بعرض كبير أسفل الساعة مباشرة.</p>
+      {s.hero_image_id && <img src={`/api/images/${s.hero_image_id}`} className="w-full max-h-80 object-cover rounded-lg" alt="معاينة صورة الصفحة الرئيسية" />}
+      <input type="file" accept="image/*" disabled={busy} onChange={e => uploadBanner(e.target.files?.[0])} />
+      {busy && <p className="text-sm text-gold3">جاري ضغط ورفع الصورة...</p>}
+      {s.hero_image_id && <button type="button" className="text-sm text-red-400 text-start" onClick={() => setS((v: any) => ({ ...v, hero_image_id: '' }))}>إزالة الصورة</button>}
+      {err && <p className="text-sm text-red-400">{err}</p>}
+    </div>
+    {keys.map(([k, l]) => <label key={k} className="grid gap-1 text-sm">{l}<input className="inp" value={s[k] || ''} onChange={e => setS({ ...s, [k]: e.target.value })} /></label>)}
+    <button className="btn" onClick={async () => { await api('/admin/settings', { method: 'PUT', body: s }); setOk(true) }}>حفظ الإعدادات</button>{ok && <p className="text-green-400">تم الحفظ</p>}
+  </div>
 }
 function Pw() {
   const [p, setP] = useState(''), [m, setM] = useState('')
