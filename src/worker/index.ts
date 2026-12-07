@@ -53,8 +53,10 @@ app.post('/api/admin/products', c => save(c))
 app.put('/api/admin/products/:id', c => save(c, c.req.param('id')))
 app.delete('/api/admin/products/:id', async c => { await c.env.DB.prepare('DELETE FROM products WHERE id=?').bind(c.req.param('id')).run(); return c.json({ ok: true }) })
 app.post('/api/admin/images', async c => {
-  const f = await c.req.formData(); const file = f.get('file') as File, thumb = f.get('thumb') as File
-  if (!file || file.size > 1.5 * 1024 * 1024) return c.json({ error: 'الصورة أكبر من 1.5MB' }, 400)
+  const f = await c.req.formData()
+  const file = f.get('file') as File | null, thumb = f.get('thumb') as File | null
+  if (!file || !thumb || !file.type.startsWith('image/') || file.size > 1.5 * 1024 * 1024 || thumb.size > 300 * 1024)
+    return c.json({ error: 'تعذر قبول الصورة. يجب أن تكون صورة مضغوطة أقل من 1.5MB.' }, 400)
   const r = await c.env.DB.prepare('INSERT INTO images(mime,data,thumb) VALUES(?,?,?)').bind(file.type || 'image/webp', await file.arrayBuffer(), await thumb.arrayBuffer()).run()
   return c.json({ id: r.meta.last_row_id })
 })
