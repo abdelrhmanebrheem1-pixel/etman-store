@@ -44,6 +44,7 @@ export function Home() {
         <p className="mt-4 text-cream/80 max-w-md">{t(s.about_ar, s.about_en)}</p>
         <div className="mt-8 flex gap-3 flex-wrap"><Link to="/products" className="btn">{t('تصفح المنتجات', 'Browse products')}</Link><Link to="/contact" className="btn btn-o">{t('تواصل معنا', 'Contact us')}</Link></div></div>
       <div className="grid place-items-center"><Clock size={340} /></div></section>
+    {s.hero_image_id && <section className="max-w-6xl mx-auto px-4 pb-12"><Reveal><img src={`/api/images/${s.hero_image_id}`} alt="Etman featured banner" className="w-full max-h-[560px] object-cover rounded-2xl border border-gold/40 shadow-[0_20px_60px_rgba(0,0,0,.35)]" /></Reveal></section>}
     <section className="bg-cream text-ink py-16"><div className="max-w-6xl mx-auto px-4"><Reveal><h2 className="text-3xl font-bold text-gold mb-8">{t('منتجات مميزة', 'Featured')}</h2></Reveal>
       <div className="[&_.group]:bg-white [&_h3]:text-gold"><Grid list={ps && ps.filter((p: any) => p.featured).slice(0, 8)} /></div></div></section>
     <section className="max-w-6xl mx-auto px-4 py-16"><Reveal><h2 className="text-3xl font-bold shine mb-8">{t('لماذا عثمان؟', 'Why Etman?')}</h2></Reveal>
