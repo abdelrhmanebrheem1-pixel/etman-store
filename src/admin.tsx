@@ -1,15 +1,33 @@
 import { useEffect, useState } from 'react'
 import { api } from './lib'
 
-async function shrink(file: File, w: number, q: number): Promise<Blob> {
-  const b = await createImageBitmap(file), k = Math.min(1, w / b.width), c = document.createElement('canvas')
-  c.width = Math.round(b.width * k); c.height = Math.round(b.height * k); c.getContext('2d')!.drawImage(b, 0, 0, c.width, c.height)
-  return new Promise(r => c.toBlob(x => r(x!), 'image/webp', q))
+async function shrink(file: File, maxWidth: number, quality: number): Promise<Blob> {
+  const bitmap = await createImageBitmap(file)
+  const scale = Math.min(1, maxWidth / bitmap.width)
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.round(bitmap.width * scale); canvas.height = Math.round(bitmap.height * scale)
+  canvas.getContext('2d')!.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+  const blob = await new Promise<Blob>((resolve, reject) => canvas.toBlob(x => x ? resolve(x) : reject(new Error('تعذر ضغط الصورة')), 'image/webp', quality))
+  bitmap.close()
+  return blob
+}
+async function compressForUpload(file: File): Promise<Blob> {
+  const limit = 1.45 * 1024 * 1024
+  for (const width of [1800, 1600, 1400, 1200, 1050, 900]) {
+    for (const quality of [0.84, 0.78, 0.72, 0.66, 0.60]) {
+      const blob = await shrink(file, width, quality)
+      if (blob.size <= limit) return blob
+    }
+  }
+  throw new Error('تعذر ضغط الصورة للحجم المسموح. جرّب صورة أصغر.')
 }
 export async function uploadImage(file: File): Promise<number> {
-  const full = await shrink(file, 1400, 0.8)
-  if (full.size > 1.5 * 1024 * 1024) throw new Error('الصورة بعد الضغط أكبر من 1.5MB')
-  const fd = new FormData(); fd.append('file', full, 'a.webp'); fd.append('thumb', await shrink(file, 400, 0.7), 't.webp')
+  if (!file.type.startsWith('image/')) throw new Error('اختر ملف صورة صالح')
+  const full = await compressForUpload(file)
+  const thumb = await shrink(file, 420, 0.72)
+  const fd = new FormData()
+  fd.append('file', full, 'image.webp')
+  fd.append('thumb', thumb, 'thumb.webp')
   return (await api('/admin/images', { method: 'POST', body: fd })).id
 }
 const empty = { name_ar: '', name_en: '', desc_ar: '', desc_en: '', sizes: '', materials: '', price: '', category_id: '', type: 'clock', featured: false, available: true, images: [] }
